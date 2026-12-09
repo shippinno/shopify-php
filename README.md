@@ -58,15 +58,20 @@ $response = $client->orders->delete($orderId);
 
 --- 
 
-## Testing phpunit
+## 開発環境
+
+`docker/php83` は shippinno/shippinno-php7.4 の `docker/php83`（`feature/php83-laravel11` のコミット `ad52754`）をそのまま写したもので、本体と同じ PHP・拡張・php.ini でテストできる。ここだけで書き換えず、本体側の変更に合わせて写し直す。
+
+手順は bash で実行する。
 
 ```bash
-phpunit
-```
+# 依存の取得
+docker compose run --rm -u "$(id -u):$(id -g)" -e COMPOSER_HOME=/tmp/composer php composer install
 
-## Running PHP CodeSniffer
+# テスト
+docker compose run --rm -u "$(id -u):$(id -g)" php vendor/bin/phpunit
 
-```bash
-./vendor/bin/phpcs ./src/ --standard=PSR2
-./vendor/bin/phpcs ./test/ --standard=PSR2
+# PHP CodeSniffer
+docker compose run --rm -u "$(id -u):$(id -g)" php vendor/bin/phpcs ./src/ --standard=PSR2
+docker compose run --rm -u "$(id -u):$(id -g)" php vendor/bin/phpcs ./test/ --standard=PSR2
 ```
