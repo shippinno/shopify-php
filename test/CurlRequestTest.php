@@ -18,7 +18,8 @@ class CurlRequestTest extends TestCase
             ->getMock();
         $stub->method('execute')->willReturn("HTTP/1.1 201 Created\r\nServer: nginx\r\n\r\n{\"count\": 1}");
         $stub->method('curlInit')->willReturn(123);
-        $client = new ShopifyClient('a1b5f44g5y4544252c456', '040350450399894.myshopify.com');
+        $client = new ShopifyClient('040350450399894.myshopify.com');
+        $client->setAccessToken('a1b5f44g5y4544252c456');
         $client->setHttpClient($stub);
         $stub->expects($this->atLeast(1))->method("curlInit")->with("https://040350450399894.myshopify.com/admin/orders/123.json?created_at_max=2018-04-25T16%3A15%3A47-04%3A00");
         $headers = ['Content-Type: application/json', 'X-Shopify-Access-Token: a1b5f44g5y4544252c456'];

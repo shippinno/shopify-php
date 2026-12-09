@@ -12,7 +12,8 @@ class ShopifyShopTest extends TestCase
 {
     public function testRead()
     {
-        $client = new ShopifyClient('ab3fj34oiri23difc', '040350450399894.myshopify.com');
+        $client = new ShopifyClient('040350450399894.myshopify.com');
+        $client->setAccessToken('ab3fj34oiri23difc');
         $client->setHttpClient(new MockRequest());
         $out = $client->shops->read();
         $this->assertEquals($out[0], "GET");

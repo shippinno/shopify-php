@@ -15,7 +15,7 @@ class ShopifyProductTest extends TestCase
     public function setUp(): void
     {
         $this->mockClient = $this->getMockBuilder('Shopify\ShopifyClient')
-            ->setConstructorArgs(['abc', '040350450399894.myshopify.com'])
+            ->setConstructorArgs(['040350450399894.myshopify.com'])
             ->getMock();
     }
 

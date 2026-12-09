@@ -17,7 +17,7 @@ class ShopifyVariantTest extends TestCase
     public function setUp(): void
     {
         $this->mockClient = $this->getMockBuilder('Shopify\ShopifyClient')
-            ->setConstructorArgs(['abc', '040350450399894.myshopify.com'])
+            ->setConstructorArgs(['040350450399894.myshopify.com'])
             ->getMock();
     }
 
@@ -39,7 +39,8 @@ class ShopifyVariantTest extends TestCase
 
     public function testCreateTwo()
     {
-        $client = new ShopifyClient('afnjeefewlkfj3bc', '040350450399894.myshopify.com');
+        $client = new ShopifyClient('040350450399894.myshopify.com');
+        $client->setAccessToken('afnjeefewlkfj3bc');
         $client->setHttpClient(new MockRequest());
         $out = $client->variants->create(235, ['title' => 'cool product']);
         $this->assertEquals($out[0], "POST");
