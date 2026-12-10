@@ -67,8 +67,11 @@ class CurlRequest implements HttpRequestInterface
             $endpoint .= "?" . http_build_query($parameters);
         }
         $ch = $this->curlInit($endpoint);
+        // ログにも同じ JSON を使い、本文の JSON 化は 1 回だけにする
+        $encodedPayload = null;
         if ($payload) {
-            $this->setCurlOpt($ch, CURLOPT_POSTFIELDS, json_encode($payload));
+            $encodedPayload = json_encode($payload);
+            $this->setCurlOpt($ch, CURLOPT_POSTFIELDS, $encodedPayload);
         }
         if (in_array($method, ["PUT", "DELETE"], true)) {
             $this->setCurlOpt($ch, CURLOPT_CUSTOMREQUEST, $method);
@@ -80,7 +83,7 @@ class CurlRequest implements HttpRequestInterface
         $curlResponse =  new CurlResponse($response);
         $this->logger->debug('Shopify request&response.', [
             'url' => $loggedEndpoint . ' ' . $method,
-            'postFields' => $this->maskPersonalData($payload),
+            'postFields' => $this->maskPayload($payload, $encodedPayload),
             'headers' => $this->maskCredentialHeaders($headers),
             'response' => $curlResponse->httpStatus() . ' : ' . $this->maskPersonalDataInJson($curlResponse->body())
         ]);
@@ -99,6 +102,21 @@ class CurlRequest implements HttpRequestInterface
     }
 
     /**
+     * 送った本文の JSON から、個人情報のキーの値を [FILTERED] にした文字列を作る。
+     * 本文を送らなかったときは渡された値をそのまま、JSON にできなかったときは出さない
+     */
+    private function maskPayload($payload, $encodedPayload)
+    {
+        if ($encodedPayload === null) {
+            return $payload;
+        }
+        if ($encodedPayload === false) {
+            return '[unloggable body]';
+        }
+        return $this->maskPersonalDataInJson($encodedPayload);
+    }
+
+    /**
      * エンドポイントに書いてあったクエリの、個人情報のキーの値を [FILTERED] にする
      */
     private function maskQueryInEndpoint($endpoint)
@@ -112,17 +130,13 @@ class CurlRequest implements HttpRequestInterface
     }
 
     /**
-     * 配列・オブジェクトをたどり、個人情報のキーの値を [FILTERED] にする。null はそのまま残す。
-     * stdClass 以外のオブジェクトは、実際に送る JSON と同じ形にしてからたどる。JSON にできなければ出さない
+     * クエリのパラメータの配列・オブジェクトをたどり、個人情報のキーの値を [FILTERED] にする。null はそのまま残す。
+     * stdClass 以外のオブジェクトは、http_build_query() と同じく公開プロパティをたどる
      */
     private function maskPersonalData($data)
     {
         if (is_object($data) && !($data instanceof \stdClass)) {
-            $encoded = json_encode($data);
-            if ($encoded === false) {
-                return '[unloggable body]';
-            }
-            $data = json_decode($encoded);
+            $data = (object) get_object_vars($data);
         }
         if (!is_array($data) && !($data instanceof \stdClass)) {
             return $data;
