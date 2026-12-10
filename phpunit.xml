@@ -2,7 +2,9 @@
 <phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
          xsi:noNamespaceSchemaLocation="vendor/phpunit/phpunit/phpunit.xsd"
          bootstrap="vendor/autoload.php"
-         convertDeprecationsToExceptions="true">
+         convertDeprecationsToExceptions="true"
+         failOnRisky="true"
+         failOnWarning="true">
     <coverage processUncoveredFiles="true">
         <include>
             <directory suffix=".php">./src</directory>
