@@ -30,6 +30,56 @@ class ShopifyClient
      */
     protected $logger;
 
+    /*
+     * resources() の各リソースを、コンストラクタが「リソース名 + s」のプロパティに入れる。
+     * 動的プロパティは PHP 8.2 から非推奨なので宣言しておく。
+     */
+
+    /**
+     * @var ShopifyOrder
+     */
+    public $orders;
+
+    /**
+     * @var ShopifyFulfillment
+     */
+    public $fulfillments;
+
+    /**
+     * @var ShopifyCheckout
+     */
+    public $checkouts;
+
+    /**
+     * @var ShopifyFulfillmentEvent
+     */
+    public $fulfillment_events;
+
+    /**
+     * @var ShopifyProduct
+     */
+    public $products;
+
+    /**
+     * @var ShopifyShop
+     */
+    public $shops;
+
+    /**
+     * @var ShopifyVariant
+     */
+    public $variants;
+
+    /**
+     * @var ShopifyLocation
+     */
+    public $locations;
+
+    /**
+     * @var ShopifyInventoryLevel
+     */
+    public $inventory_levels;
+
     protected function resources ()
     {
         return [
