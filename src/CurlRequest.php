@@ -13,6 +13,11 @@ class CurlRequest implements HttpRequestInterface
 {
     use LoggerAwareTrait;
 
+    /**
+     * debug ログで値を伏せるヘッダー（小文字）
+     */
+    private const CREDENTIAL_HEADERS = ['x-shopify-access-token', 'authorization'];
+
     public function __construct($logger = null)
     {
         $this->setLogger(is_null($logger) ? new NullLogger : $logger);
@@ -38,10 +43,21 @@ class CurlRequest implements HttpRequestInterface
         $this->logger->debug('Shopify request&response.', [
             'url' => $endpoint. ' ' . $method,
             'postFields' => $payload,
-            'headers' => $headers,
+            'headers' => $this->maskCredentialHeaders($headers),
             'response' => $curlResponse->httpStatus().' : '.$curlResponse->body()
         ]);
         return $curlResponse;
+    }
+
+    private function maskCredentialHeaders(array $headers)
+    {
+        return array_map(function ($header) {
+            $name = strstr($header, ':', true);
+            if ($name !== false && in_array(strtolower(trim($name)), self::CREDENTIAL_HEADERS, true)) {
+                return $name . ': [FILTERED]';
+            }
+            return $header;
+        }, $headers);
     }
 
     protected function execute($ch)
