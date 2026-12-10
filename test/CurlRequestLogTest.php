@@ -40,6 +40,115 @@ class CurlRequestLogTest extends TestCase
     }
 
     /**
+     * 送る本文・レスポンス本文・URL のクエリにある個人情報を、debug ログでは伏せる
+     */
+    public function testDebugLogHidesPersonalData()
+    {
+        $logger = $this->createRecordingLogger();
+        $sent = [];
+        $stub = $this->getMockBuilder(CurlRequest::class)
+            ->setConstructorArgs([$logger])
+            ->onlyMethods(['setCurlOpt', 'execute', 'curlInit'])
+            ->getMock();
+        $stub->method('curlInit')->willReturnCallback(function ($endpoint) use (&$sent) {
+            $sent['endpoint'] = $endpoint;
+            return 123;
+        });
+        $stub->method('setCurlOpt')->willReturnCallback(function ($ch, $type, $value) use (&$sent) {
+            if ($type === CURLOPT_POSTFIELDS) {
+                $sent['postFields'] = $value;
+            }
+        });
+        $address = [
+            'name' => 'Taro Yamada',
+            'first_name' => 'Taro',
+            'last_name' => 'Yamada',
+            'address1' => '1-2-3 Chiyoda',
+            'zip' => '100-0001',
+            'phone' => '090-0000-0000',
+        ];
+        $responseOrder = [
+            'id' => 1001,
+            'name' => '#1001',
+            'email' => 'taro@example.com',
+            'contact_email' => 'taro@example.com',
+            'phone' => null,
+            'browser_ip' => '203.0.113.1',
+            'billing_address' => $address,
+            'shipping_address' => $address,
+            'customer' => [
+                'id' => 2001,
+                'email' => 'taro@example.com',
+                'first_name' => 'Taro',
+                'last_name' => 'Yamada',
+                'default_address' => $address,
+                'addresses' => [$address],
+            ],
+            'line_items' => [['id' => 3001, 'name' => 'T-shirt', 'quantity' => 1]],
+        ];
+        $responseBody = json_encode(['order' => $responseOrder]);
+        $stub->method('execute')->willReturn("HTTP/1.1 201 Created\r\nServer: nginx\r\n\r\n" . $responseBody);
+        $payload = ['order' => ['email' => 'taro@example.com', 'shipping_address' => $address, 'note' => 'gift']];
+
+        $stub->request(
+            'POST',
+            'https://abc.myshopify.com/admin/orders.json',
+            [],
+            $payload,
+            ['email' => 'taro@example.com', 'status' => 'any']
+        );
+
+        // リクエストにはそのまま載せる
+        $this->assertSame(
+            'https://abc.myshopify.com/admin/orders.json?email=taro%40example.com&status=any',
+            $sent['endpoint']
+        );
+        $this->assertSame(json_encode($payload), $sent['postFields']);
+
+        $context = $logger->records[0][2];
+        $this->assertSame(
+            'https://abc.myshopify.com/admin/orders.json?email=%5BFILTERED%5D&status=any POST',
+            $context['url']
+        );
+        $this->assertSame(
+            ['order' => ['email' => '[FILTERED]', 'shipping_address' => '[FILTERED]', 'note' => 'gift']],
+            $context['postFields']
+        );
+        $this->assertSame('201 : ' . json_encode(['order' => [
+            'id' => 1001,
+            'name' => '#1001',
+            'email' => '[FILTERED]',
+            'contact_email' => '[FILTERED]',
+            'phone' => null,
+            'browser_ip' => '[FILTERED]',
+            'billing_address' => '[FILTERED]',
+            'shipping_address' => '[FILTERED]',
+            'customer' => [
+                'id' => 2001,
+                'email' => '[FILTERED]',
+                'first_name' => '[FILTERED]',
+                'last_name' => '[FILTERED]',
+                'default_address' => '[FILTERED]',
+                'addresses' => '[FILTERED]',
+            ],
+            'line_items' => [['id' => 3001, 'name' => 'T-shirt', 'quantity' => 1]],
+        ]]), $context['response']);
+    }
+
+    /**
+     * JSON でないレスポンス本文はそのまま出す
+     */
+    public function testDebugLogKeepsNonJsonResponse()
+    {
+        $logger = $this->createRecordingLogger();
+        $stub = $this->createCurlRequestStub($logger, "HTTP/1.1 502 Bad Gateway\r\nServer: nginx\r\n\r\nBad Gateway");
+
+        $stub->request('GET', 'https://abc.myshopify.com/admin/orders.json');
+
+        $this->assertSame('502 : Bad Gateway', $logger->records[0][2]['response']);
+    }
+
+    /**
      * ShopifyClient・ShopifyClientNonOAuth が実際に組み立てる認証ヘッダーを CurlRequest に通し、
      * 秘密の値が debug ログのどこにも残らないことを確かめる（ヘッダー名が変わったときの漏れを防ぐ）
      */
@@ -77,14 +186,16 @@ class CurlRequestLogTest extends TestCase
         };
     }
 
-    private function createCurlRequestStub($logger)
+    private function createCurlRequestStub($logger, $rawResponse = null)
     {
         $stub = $this->getMockBuilder(CurlRequest::class)
             ->setConstructorArgs([$logger])
             ->onlyMethods(['setCurlOpt', 'execute', 'curlInit'])
             ->getMock();
         $stub->method('curlInit')->willReturn(123);
-        $stub->method('execute')->willReturn("HTTP/1.1 200 OK\r\nServer: nginx\r\n\r\n{\"count\": 1}");
+        $stub->method('execute')->willReturn(
+            $rawResponse ?? "HTTP/1.1 200 OK\r\nServer: nginx\r\n\r\n{\"count\": 1}"
+        );
         return $stub;
     }
 
