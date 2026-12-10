@@ -21,7 +21,7 @@ class CurlRequest implements HttpRequestInterface
     /**
      * debug ログで値を伏せる、個人情報を持つキー（送る本文・レスポンス本文・URL のクエリ）。
      * 住所はオブジェクトごと伏せる（住所の name は氏名だが、商品などの name は伏せないため）。
-     * キーの一覧に無い項目（note など）は伏せない。
+     * キーの一覧に無い項目（note、note_attributes・properties の name/value、追跡番号など）は伏せない。
      */
     private const PERSONAL_DATA_KEYS = [
         'email',
@@ -30,11 +30,18 @@ class CurlRequest implements HttpRequestInterface
         'first_name',
         'last_name',
         'browser_ip',
+        'client_details',
+        'sms_marketing_phone',
+        'customer_email',
+        'shop_owner',
+        'abandoned_checkout_url',
+        'order_status_url',
         'billing_address',
         'shipping_address',
         'default_address',
         'addresses',
         'destination',
+        'destination_location',
     ];
 
     public function __construct($logger = null)
@@ -122,7 +129,9 @@ class CurlRequest implements HttpRequestInterface
         if (!is_array($decoded) && !($decoded instanceof \stdClass)) {
             return $body;
         }
-        return json_encode($this->maskPersonalData($decoded), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        $encoded = json_encode($this->maskPersonalData($decoded), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        // 組み立て直せないときは、伏せていない元の本文には戻さない
+        return $encoded === false ? '[unloggable body]' : $encoded;
     }
 
     protected function execute($ch)
