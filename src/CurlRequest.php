@@ -21,6 +21,7 @@ class CurlRequest implements HttpRequestInterface
     /**
      * debug ログで値を伏せる、個人情報を持つキー（送る本文・レスポンス本文・URL のクエリ）。
      * 住所はオブジェクトごと伏せる（住所の name は氏名だが、商品などの name は伏せないため）。
+     * shop・location は住所をオブジェクトに入れず直下に並べるので、住所の項目も個別に伏せる。
      * キーの一覧に無い項目（note、note_attributes・properties の name/value、追跡番号など）は伏せない。
      */
     private const PERSONAL_DATA_KEYS = [
@@ -42,6 +43,10 @@ class CurlRequest implements HttpRequestInterface
         'addresses',
         'destination',
         'destination_location',
+        'address1',
+        'address2',
+        'city',
+        'zip',
     ];
 
     public function __construct($logger = null)
@@ -56,7 +61,7 @@ class CurlRequest implements HttpRequestInterface
         $payload = null,
         array $parameters = []
     ) {
-        $loggedEndpoint = $endpoint;
+        $loggedEndpoint = $this->maskQueryInEndpoint($endpoint);
         if ($parameters) {
             $loggedEndpoint .= "?" . http_build_query($this->maskPersonalData($parameters));
             $endpoint .= "?" . http_build_query($parameters);
@@ -94,10 +99,31 @@ class CurlRequest implements HttpRequestInterface
     }
 
     /**
-     * 配列・オブジェクトをたどり、個人情報のキーの値を [FILTERED] にする。null はそのまま残す
+     * エンドポイントに書いてあったクエリの、個人情報のキーの値を [FILTERED] にする
+     */
+    private function maskQueryInEndpoint($endpoint)
+    {
+        $position = strpos($endpoint, '?');
+        if ($position === false) {
+            return $endpoint;
+        }
+        parse_str(substr($endpoint, $position + 1), $query);
+        return substr($endpoint, 0, $position + 1) . http_build_query($this->maskPersonalData($query));
+    }
+
+    /**
+     * 配列・オブジェクトをたどり、個人情報のキーの値を [FILTERED] にする。null はそのまま残す。
+     * stdClass 以外のオブジェクトは、実際に送る JSON と同じ形にしてからたどる。JSON にできなければ出さない
      */
     private function maskPersonalData($data)
     {
+        if (is_object($data) && !($data instanceof \stdClass)) {
+            $encoded = json_encode($data);
+            if ($encoded === false) {
+                return '[unloggable body]';
+            }
+            $data = json_decode($encoded);
+        }
         if (!is_array($data) && !($data instanceof \stdClass)) {
             return $data;
         }
