@@ -48,6 +48,7 @@ class SensitiveParameterTest extends TestCase
             [ShopifyClientNonOAuth::class, 'setSecretKey', 'secretKey'],
             [CurlRequest::class, 'request', 'headers'],
             [CurlRequest::class, 'setCurlOpt', 'value'],
+            [CurlRequest::class, 'maskCredentialHeaders', 'headers'],
         ];
     }
 
