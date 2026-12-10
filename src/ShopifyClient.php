@@ -30,7 +30,58 @@ class ShopifyClient
      */
     protected $logger;
 
-    protected function resources ()
+    /*
+     * resources() の各リソースを、コンストラクタが「リソース名 + s」のプロパティに入れる。
+     * 動的プロパティは PHP 8.2 から非推奨なので宣言しておく。
+     * resources() にリソースを足すときは、ここにもプロパティを足す。
+     */
+
+    /**
+     * @var ShopifyOrder
+     */
+    public $orders;
+
+    /**
+     * @var ShopifyFulfillment
+     */
+    public $fulfillments;
+
+    /**
+     * @var ShopifyCheckout
+     */
+    public $checkouts;
+
+    /**
+     * @var ShopifyFulfillmentEvent
+     */
+    public $fulfillment_events;
+
+    /**
+     * @var ShopifyProduct
+     */
+    public $products;
+
+    /**
+     * @var ShopifyShop
+     */
+    public $shops;
+
+    /**
+     * @var ShopifyVariant
+     */
+    public $variants;
+
+    /**
+     * @var ShopifyLocation
+     */
+    public $locations;
+
+    /**
+     * @var ShopifyInventoryLevel
+     */
+    public $inventory_levels;
+
+    protected function resources()
     {
         return [
             "order",
@@ -56,9 +107,9 @@ class ShopifyClient
         $this->setHttpClient();
     }
 
-    public function setAccessToken($accessToken)
+    public function setAccessToken(#[\SensitiveParameter] $accessToken)
     {
-        if (preg_match('/^([a-zA-Z0-9_]{10,100})$/', $accessToken)===0) {
+        if (preg_match('/^([a-zA-Z0-9_]{10,100})\z/', $accessToken)===0) {
             throw new \InvalidArgumentException("Access token should be between 10 and 100 letters and numbers");
         }
         $this->accessToken = $accessToken;
@@ -76,7 +127,7 @@ class ShopifyClient
 
     private function isValidShopName($shopName)
     {
-        if (preg_match('/^[a-zA-Z0-9\-]{3,100}\.myshopify\.(?:com|io)$/', $shopName)) {
+        if (preg_match('/^[a-zA-Z0-9\-]{3,100}\.myshopify\.(?:com|io)\z/', $shopName)) {
             return true;
         }
         return false;
@@ -109,7 +160,17 @@ class ShopifyClient
         );
     }
 
-    public function setHttpClient(HttpRequestInterface $client = null)
+    /**
+     * var_dump・print_r で表示するとき、秘密の値を伏せる
+     */
+    public function __debugInfo(): array
+    {
+        $info = get_object_vars($this);
+        $info['accessToken'] = $this->accessToken === null ? null : '[FILTERED]';
+        return $info;
+    }
+
+    public function setHttpClient(?HttpRequestInterface $client = null)
     {
         $this->httpClient = ($client ? $client : new CurlRequest($this->logger));
     }

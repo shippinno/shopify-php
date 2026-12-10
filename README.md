@@ -1,9 +1,6 @@
 
 # 🚧 Work in progress 🚧
 
-[![Build Status](https://travis-ci.org/Shopify/shopify-php.svg?branch=master)](https://travis-ci.org/Shopify/shopify-php) [![codecov](https://codecov.io/gh/Shopify/shopify-php/branch/master/graph/badge.svg)](https://codecov.io/gh/Shopify/shopify-php)
-
-
 ## Getting started
 
 ```php
@@ -12,7 +9,8 @@ require 'vendor/autoload.php';
 
 use Shopify\ShopifyClient;
 
-$client = new ShopifyClient($access_token, "yourshop.myshopify.com");
+$client = new ShopifyClient("yourshop.myshopify.com"); // 第 2 引数に PSR-3 のロガーを渡せる
+$client->setAccessToken($access_token);
 $products = $client->products->readList();
 
 ```
@@ -33,7 +31,7 @@ $object = $response->parsedResponse();
 
 ```php
 $orders = $client->orders->readList();
-foreach ($order in $orders->parsedResponse()) {
+foreach ($orders->parsedResponse() as $order) {
     var_dump($order->id);
 }
 ```
@@ -53,20 +51,25 @@ $response = $client->orders->readCount(["status" => "open"]);
 ## Deleting orders
 
 ```php
-$response = $client->orders->delete($orderId);
+$response = $client->orders->destroy($orderId);
 ```
 
 --- 
 
-## Testing phpunit
+## 開発環境
+
+`docker/php83` は本体リポジトリの `docker/php83`（`feature/php83` のコミット `ad52754`）をそのまま写したもので、本体と同じ PHP・拡張・php.ini でテストできる。ここだけで書き換えず、本体側の変更に合わせて写し直す。
+
+手順は bash で実行する。
 
 ```bash
-phpunit
-```
+# 依存の取得
+docker compose run --rm -u "$(id -u):$(id -g)" -e COMPOSER_HOME=/tmp/composer php composer install
 
-## Running PHP CodeSniffer
+# テスト
+docker compose run --rm -u "$(id -u):$(id -g)" php vendor/bin/phpunit
 
-```bash
-./vendor/bin/phpcs ./src/ --standard=PSR2
-./vendor/bin/phpcs ./test/ --standard=PSR2
+# PHP CodeSniffer
+docker compose run --rm -u "$(id -u):$(id -g)" php vendor/bin/phpcs ./src/ --standard=PSR2
+docker compose run --rm -u "$(id -u):$(id -g)" php vendor/bin/phpcs ./test/ --standard=PSR2
 ```

@@ -6,71 +6,124 @@
 
 namespace Shopify;
 
-class ShopifyClientTest extends \PHPUnit_Framework_TestCase
+use InvalidArgumentException;
+use PHPUnit\Framework\TestCase;
+
+class ShopifyClientTest extends TestCase
 {
-    /**
-     * @expectedException     InvalidArgumentException
-     */
+    private const INVALID_SHOP_NAME =
+        'Shop name should be 3-100 letters, numbers, or hyphens e.g. your-store.myshopify.com';
+
     public function testSetShopnameTooManyPeriods()
     {
-        new ShopifyClient("abc", "too.many.periods.myshopify.com");
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage(self::INVALID_SHOP_NAME);
+        new ShopifyClient("too.many.periods.myshopify.com");
     }
 
-    /**
-     * @expectedException     InvalidArgumentException
-     */
     public function testSetShopnameWithInvalidCharacters()
     {
-        new ShopifyClient("abc", "to*&^%$'abc.myshopify.com");
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage(self::INVALID_SHOP_NAME);
+        new ShopifyClient("to*&^%$'abc.myshopify.com");
     }
 
-    /**
-     * @expectedException     InvalidArgumentException
-     */
     public function testSetShopnameTooShort()
     {
-        new ShopifyClient("abc", "abc.myshopify.com");
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage(self::INVALID_SHOP_NAME);
+        new ShopifyClient("ab.myshopify.com");
     }
 
-    /**
-     * @expectedException     InvalidArgumentException
-     */
     public function testSetShopnameTooLong()
     {
-        $longString = "1234567890abcdefghijklmnopqrstuvwxyz";
-        $shopName = $longString . $longString . $longString;
-        $this->assertEquals(true, strlen($shopName) > 100);
-        new ShopifyClient($shopName, ".myshopify.com");
+        $shopName = str_repeat("a", 101);
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage(self::INVALID_SHOP_NAME);
+        new ShopifyClient($shopName . ".myshopify.com");
     }
 
-    /**
-     * @expectedException     InvalidArgumentException
-     */
+    public function testSetShopnameAcceptsBetween3And100Characters()
+    {
+        $client = new ShopifyClient("abc.myshopify.com");
+        $client->setHttpClient(new MockRequest());
+        $this->assertEquals("https://abc.myshopify.com/admin/shop.json", $client->call("GET", "shop")[1]);
+
+        $shopName = str_repeat("a", 100);
+        $client->setShopName($shopName . ".myshopify.io");
+        $this->assertEquals("https://" . $shopName . ".myshopify.io/admin/shop.json", $client->call("GET", "shop")[1]);
+    }
+
     public function testSetShopnameNotMyshopify()
     {
-        new ShopifyClient("abfc3re34wr43f5g2dgf432", "josh.joshstore.com");
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage(self::INVALID_SHOP_NAME);
+        new ShopifyClient("josh.joshstore.com");
     }
 
-    /**
-     * @expectedException     InvalidArgumentException
-     */
     public function testSetInvalidAccessToken()
     {
-        new ShopifyClient("abc", "040350450399894.myshopify.com");
+        $client = new ShopifyClient("040350450399894.myshopify.com");
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage("Access token should be between 10 and 100 letters and numbers");
+        $client->setAccessToken("abc");
     }
 
     /**
-     * @expectedException     InvalidArgumentException
+     * 正規表現の `$` は末尾の改行の直前にも一致するので、改行付きの値も弾くことを確かめる
      */
+    public function testSetAccessTokenRejectsTrailingNewline()
+    {
+        $client = new ShopifyClient('abc.myshopify.com');
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('Access token should be between 10 and 100 letters and numbers');
+        $client->setAccessToken("abcdefghijk\n");
+    }
+
+    public function testSetShopNameRejectsTrailingNewline()
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage(self::INVALID_SHOP_NAME);
+        new ShopifyClient("abc.myshopify.com\n");
+    }
+
     public function testRequestOnlyAcceptsValidMethods()
     {
-        $client = new ShopifyClient("abc", "040350450399894.myshopify.com");
+        $client = new ShopifyClient("040350450399894.myshopify.com");
+        $client->setHttpClient(new MockRequest());
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage("Method not valid");
         $client->call("OPTIONS", "https://040350450399894.myshopify.com/admin/products.json", null, null);
+    }
+
+    public function resourcePropertyProvider()
+    {
+        return [
+            ['orders', ShopifyOrder::class],
+            ['fulfillments', ShopifyFulfillment::class],
+            ['checkouts', ShopifyCheckout::class],
+            ['fulfillment_events', ShopifyFulfillmentEvent::class],
+            ['products', ShopifyProduct::class],
+            ['shops', ShopifyShop::class],
+            ['variants', ShopifyVariant::class],
+            ['locations', ShopifyLocation::class],
+            ['inventory_levels', ShopifyInventoryLevel::class],
+        ];
+    }
+
+    /**
+     * @dataProvider resourcePropertyProvider
+     */
+    public function testConstructorSetsResourceProperties($property, $className)
+    {
+        $client = new ShopifyClient("040350450399894.myshopify.com");
+        $this->assertInstanceOf($className, $client->{$property});
     }
 
     public function testCall()
     {
-        $client = new ShopifyClient("abnini3ruin4ruinc", "040350450399894.myshopify.com");
+        $client = new ShopifyClient("040350450399894.myshopify.com");
+        $client->setAccessToken("abnini3ruin4ruinc");
         $client->setHttpClient(new MockRequest());
         $response = $client->call("PUT", "messages/3094304723/templates", ['test' => 'call'], ['since_id' => 4]);
         $this->assertEquals("PUT", $response[0]);
@@ -82,7 +135,8 @@ class ShopifyClientTest extends \PHPUnit_Framework_TestCase
 
     public function testSetShopNameAndAccessToken()
     {
-        $client = new ShopifyClient("abnini3ruin4ruinc", "040350450399894.myshopify.com");
+        $client = new ShopifyClient("040350450399894.myshopify.com");
+        $client->setAccessToken("abnini3ruin4ruinc");
         $client->setHttpClient(new MockRequest());
         $client->setShopName('4234322.myshopify.com');
         $response = $client->call("PUT", "messages/3094304723/templates", ['test' => 'call'], ['since_id' => 4]);

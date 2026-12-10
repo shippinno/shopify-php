@@ -10,7 +10,7 @@ trait Countable
 {
     protected function getCount($parentId = null, $options = [])
     {
-        if (method_exists(get_class(), 'prefix')) {
+        if (method_exists(self::class, 'prefix')) {
             return $this->client->call(
                 "GET",
                 $this->prefix($parentId) . $this::PLURAL . DIRECTORY_SEPARATOR . "count",
