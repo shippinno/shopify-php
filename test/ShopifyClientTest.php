@@ -68,6 +68,24 @@ class ShopifyClientTest extends TestCase
         $client->setAccessToken("abc");
     }
 
+    /**
+     * 正規表現の `$` は末尾の改行の直前にも一致するので、改行付きの値も弾くことを確かめる
+     */
+    public function testSetAccessTokenRejectsTrailingNewline()
+    {
+        $client = new ShopifyClient('abc.myshopify.com');
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('Access token should be between 10 and 100 letters and numbers');
+        $client->setAccessToken("abcdefghijk\n");
+    }
+
+    public function testSetShopNameRejectsTrailingNewline()
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage(self::INVALID_SHOP_NAME);
+        new ShopifyClient("abc.myshopify.com\n");
+    }
+
     public function testRequestOnlyAcceptsValidMethods()
     {
         $client = new ShopifyClient("040350450399894.myshopify.com");
