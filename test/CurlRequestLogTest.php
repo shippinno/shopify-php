@@ -254,6 +254,30 @@ class CurlRequestLogTest extends TestCase
     }
 
     /**
+     * 伏せるキーの値が途中で切れていて読み切れないときは、一部だけ伏せて残りを出すことはせず、本文を出さない
+     *
+     * @dataProvider truncatedBodyProvider
+     */
+    public function testDebugLogDoesNotOutputPartiallyMaskedTruncatedBody($body)
+    {
+        $logger = $this->createRecordingLogger();
+        $stub = $this->createCurlRequestStub($logger, "HTTP/1.1 200 OK\r\nServer: nginx\r\n\r\n" . $body);
+
+        $stub->request('GET', 'https://abc.myshopify.com/admin/orders.json');
+
+        $this->assertSame('200 : [unloggable body]', $logger->records[0][2]['response']);
+    }
+
+    public function truncatedBodyProvider()
+    {
+        return [
+            'オブジェクト' => ['{"order": {"shipping_address": {"name": "Taro Yamada", "address1": "Chiyoda 1-2-3"'],
+            '配列' => ['{"customer": {"addresses": [{"name": "Taro Yamada"}, {"name": "Hanako'],
+            '文字列' => ['{"order": {"id": 1, "email": "taro@exam'],
+        ];
+    }
+
+    /**
      * JSON でないレスポンス本文はそのまま出す
      */
     public function testDebugLogKeepsNonJsonResponse()
