@@ -77,6 +77,30 @@ class ShopifyClientTest extends TestCase
         $client->call("OPTIONS", "https://040350450399894.myshopify.com/admin/products.json", null, null);
     }
 
+    public function resourcePropertyProvider()
+    {
+        return [
+            ['orders', ShopifyOrder::class],
+            ['fulfillments', ShopifyFulfillment::class],
+            ['checkouts', ShopifyCheckout::class],
+            ['fulfillment_events', ShopifyFulfillmentEvent::class],
+            ['products', ShopifyProduct::class],
+            ['shops', ShopifyShop::class],
+            ['variants', ShopifyVariant::class],
+            ['locations', ShopifyLocation::class],
+            ['inventory_levels', ShopifyInventoryLevel::class],
+        ];
+    }
+
+    /**
+     * @dataProvider resourcePropertyProvider
+     */
+    public function testConstructorSetsResourceProperties($property, $className)
+    {
+        $client = new ShopifyClient("040350450399894.myshopify.com");
+        $this->assertInstanceOf($className, $client->{$property});
+    }
+
     public function testCall()
     {
         $client = new ShopifyClient("040350450399894.myshopify.com");
