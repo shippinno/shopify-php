@@ -121,22 +121,29 @@ class CurlRequest implements HttpRequestInterface
      * レスポンス本文の文字列のまま、個人情報のキーの値を [FILTERED] に置き換える。
      * JSON を配列に戻して組み立て直すと本文の何倍ものメモリを使うので、正規表現で置き換える。
      * 伏せた値のほかは、本文の書式（空白・エスケープ・数値の表記）を変えない。
-     * 正規表現が処理の上限に達して伏せられなかったときは、伏せていない本文を出さない
+     * 正規表現が処理の上限に達したときや、伏せるキーの値が途中で切れていて読み切れないときは、
+     * 一部だけ伏せた本文も出さない
      */
     private function maskPersonalDataInJson($body)
     {
         if (!is_string($body) || $body === '') {
             return $body;
         }
-        $masked = preg_replace_callback(self::personalDataPattern(), function ($matches) {
+        $unreadable = false;
+        $masked = preg_replace_callback(self::personalDataPattern(), function ($matches) use (&$unreadable) {
+            if ($matches['unreadable'] !== null) {
+                $unreadable = true;
+                return $matches[0];
+            }
             return $matches['value'] === 'null' ? $matches[0] : $matches['key'] . '"[FILTERED]"';
-        }, $body);
-        return $masked === null ? '[unloggable body]' : $masked;
+        }, $body, -1, $count, PREG_UNMATCHED_AS_NULL);
+        return ($masked === null || $unreadable) ? '[unloggable body]' : $masked;
     }
 
     /**
      * 「"キー": 値」に一致する正規表現。値は文字列・数値などに加え、入れ子のオブジェクト・配列ごと取る。
-     * 文字列は引用符から引用符までを一つとして読むので、値の中の括弧や「"email":」のような並びには一致しない
+     * 文字列は引用符から引用符までを一つとして読むので、値の中の括弧や「"email":」のような並びには一致しない。
+     * 値が { [ " で始まるのに閉じるところまで読めないときは、空の unreadable に一致させて呼び出し側に知らせる
      */
     private static function personalDataPattern()
     {
@@ -145,13 +152,13 @@ class CurlRequest implements HttpRequestInterface
             $keys = implode('|', array_map(function ($key) {
                 return preg_quote($key, '~');
             }, self::PERSONAL_DATA_KEYS));
-            $pattern = '~(?<key>"(?i:' . $keys . ')"\s*+:\s*+)(?<value>(?&val))'
+            $pattern = '~(?<key>"(?i:' . $keys . ')"\s*+:\s*+)(?:(?<value>(?&val))|(?<unreadable>))'
                 . '(?(DEFINE)'
                 . '(?<str>"(?:[^"\\\\]++|\\\\.)*+")'
                 . '(?<val>(?&str)'
                 . '|\{(?:[^{}\[\]"]++|(?&str)|(?&val))*+\}'
                 . '|\[(?:[^{}\[\]"]++|(?&str)|(?&val))*+\]'
-                . '|[^\s,}\]]++)'
+                . '|[^\s,}\]{\["]++)'
                 . ')~s';
         }
         return $pattern;
