@@ -11,12 +11,12 @@ class ShopifyClientNonOAuth extends ShopifyClient
     private $apiKey;
     private $secretKey;
 
-    public function setApiKey($apiKey)
+    public function setApiKey(#[\SensitiveParameter] $apiKey)
     {
         $this->apiKey = $apiKey;
     }
 
-    public function setSecretKey($secretKey)
+    public function setSecretKey(#[\SensitiveParameter] $secretKey)
     {
         $this->secretKey = $secretKey;
     }

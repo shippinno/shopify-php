@@ -42,8 +42,13 @@ class CurlRequest implements HttpRequestInterface
         $this->setLogger(is_null($logger) ? new NullLogger : $logger);
     }
 
-    public function request($method, $endpoint, array $headers = [], $payload = null, array $parameters = [])
-    {
+    public function request(
+        $method,
+        $endpoint,
+        #[\SensitiveParameter] array $headers = [],
+        $payload = null,
+        array $parameters = []
+    ) {
         $loggedEndpoint = $endpoint;
         if ($parameters) {
             $loggedEndpoint .= "?" . http_build_query($this->maskPersonalData($parameters));
@@ -130,7 +135,7 @@ class CurlRequest implements HttpRequestInterface
         return curl_init($endpoint);
     }
 
-    protected function setCurlOpt($ch, $type, $value)
+    protected function setCurlOpt($ch, $type, #[\SensitiveParameter] $value)
     {
         curl_setopt($ch, $type, $value);
     }

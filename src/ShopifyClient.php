@@ -107,7 +107,7 @@ class ShopifyClient
         $this->setHttpClient();
     }
 
-    public function setAccessToken($accessToken)
+    public function setAccessToken(#[\SensitiveParameter] $accessToken)
     {
         if (preg_match('/^([a-zA-Z0-9_]{10,100})\z/', $accessToken)===0) {
             throw new \InvalidArgumentException("Access token should be between 10 and 100 letters and numbers");
