@@ -36,6 +36,9 @@ class DebugInfoTest extends TestCase
             $this->assertStringNotContainsString('secret-key-value', $dump);
             $this->assertStringContainsString('abc.myshopify.com', $dump);
         }
+        $info = $client->__debugInfo();
+        $this->assertSame('[FILTERED]', $info['apiKey']);
+        $this->assertSame('[FILTERED]', $info['secretKey']);
     }
 
     public function testUnsetSecretsAreShownAsNull()

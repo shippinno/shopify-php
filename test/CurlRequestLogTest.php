@@ -209,6 +209,51 @@ class CurlRequestLogTest extends TestCase
     }
 
     /**
+     * 整形された（改行・インデント入りの）本文でも伏せる
+     */
+    public function testDebugLogMasksPrettyPrintedBody()
+    {
+        $logger = $this->createRecordingLogger();
+        $order = ['id' => 1, 'email' => 'taro@example.com', 'shipping_address' => ['name' => 'Taro Yamada']];
+        $stub = $this->createCurlRequestStub(
+            $logger,
+            "HTTP/1.1 200 OK\r\nServer: nginx\r\n\r\n" . json_encode(['order' => $order], JSON_PRETTY_PRINT)
+        );
+
+        $stub->request('GET', 'https://abc.myshopify.com/admin/orders/1.json');
+
+        $this->assertSame('200 : ' . json_encode(['order' => [
+            'id' => 1,
+            'email' => '[FILTERED]',
+            'shipping_address' => '[FILTERED]',
+        ]], JSON_PRETTY_PRINT), $logger->records[0][2]['response']);
+    }
+
+    /**
+     * 伏せるキーの中に同じキーがあっても外側でまとめて伏せ、文字列の末尾のバックスラッシュで読み違えない
+     */
+    public function testDebugLogMasksNestedSameKeyAndTrailingBackslash()
+    {
+        $logger = $this->createRecordingLogger();
+        $body = json_encode(['fulfillment_order' => [
+            'destination' => ['destination' => ['address1' => 'x'], 'email' => 'taro@example.com'],
+            'note' => 'ends with \\',
+            'email' => 'taro@example.com',
+            'id' => 1,
+        ]]);
+        $stub = $this->createCurlRequestStub($logger, "HTTP/1.1 200 OK\r\nServer: nginx\r\n\r\n" . $body);
+
+        $stub->request('GET', 'https://abc.myshopify.com/admin/fulfillment_orders/1.json');
+
+        $this->assertSame('200 : ' . json_encode(['fulfillment_order' => [
+            'destination' => '[FILTERED]',
+            'note' => 'ends with \\',
+            'email' => '[FILTERED]',
+            'id' => 1,
+        ]]), $logger->records[0][2]['response']);
+    }
+
+    /**
      * 送る本文が stdClass でも、レスポンスのトップレベルが配列でも伏せる
      */
     public function testDebugLogMasksStdClassPayloadAndTopLevelArrayResponse()
@@ -235,8 +280,11 @@ class CurlRequestLogTest extends TestCase
      */
     public function testDebugLogDoesNotFallBackToRawBodyWhenMaskingFails()
     {
-        $jit = ini_set('pcre.jit', '0');
-        $backtrackLimit = ini_set('pcre.backtrack_limit', '1');
+        // ini_set() の戻り値は失敗すると false になるので、元の値は ini_get() で控える
+        $jit = ini_get('pcre.jit');
+        $backtrackLimit = ini_get('pcre.backtrack_limit');
+        $this->assertNotFalse(ini_set('pcre.jit', '0'));
+        $this->assertNotFalse(ini_set('pcre.backtrack_limit', '1'));
         try {
             $logger = $this->createRecordingLogger();
             $stub = $this->createCurlRequestStub(
