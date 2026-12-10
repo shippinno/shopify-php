@@ -11,6 +11,10 @@
             <clover outputFile="clover.xml"/>
         </report>
     </coverage>
+    <php>
+        <!-- 実行環境の php.ini によらず、非推奨を含むすべてのエラーを拾う（convertDeprecationsToExceptions を効かせるため） -->
+        <ini name="error_reporting" value="-1"/>
+    </php>
     <testsuites>
         <testsuite name="shopify-php tests">
             <directory>./test</directory>
