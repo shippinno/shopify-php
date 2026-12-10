@@ -118,20 +118,43 @@ class CurlRequest implements HttpRequestInterface
     }
 
     /**
-     * JSON の本文だけ伏せて組み立て直す。JSON でなければそのまま返す
+     * レスポンス本文の文字列のまま、個人情報のキーの値を [FILTERED] に置き換える。
+     * JSON を配列に戻して組み立て直すと本文の何倍ものメモリを使うので、正規表現で置き換える。
+     * 伏せた値のほかは、本文の書式（空白・エスケープ・数値の表記）を変えない。
+     * 正規表現が処理の上限に達して伏せられなかったときは、伏せていない本文を出さない
      */
     private function maskPersonalDataInJson($body)
     {
         if (!is_string($body) || $body === '') {
             return $body;
         }
-        $decoded = json_decode($body);
-        if (!is_array($decoded) && !($decoded instanceof \stdClass)) {
-            return $body;
+        $masked = preg_replace_callback(self::personalDataPattern(), function ($matches) {
+            return $matches['value'] === 'null' ? $matches[0] : $matches['key'] . '"[FILTERED]"';
+        }, $body);
+        return $masked === null ? '[unloggable body]' : $masked;
+    }
+
+    /**
+     * 「"キー": 値」に一致する正規表現。値は文字列・数値などに加え、入れ子のオブジェクト・配列ごと取る。
+     * 文字列は引用符から引用符までを一つとして読むので、値の中の括弧や「"email":」のような並びには一致しない
+     */
+    private static function personalDataPattern()
+    {
+        static $pattern = null;
+        if ($pattern === null) {
+            $keys = implode('|', array_map(function ($key) {
+                return preg_quote($key, '~');
+            }, self::PERSONAL_DATA_KEYS));
+            $pattern = '~(?<key>"(?i:' . $keys . ')"\s*+:\s*+)(?<value>(?&val))'
+                . '(?(DEFINE)'
+                . '(?<str>"(?:[^"\\\\]++|\\\\.)*+")'
+                . '(?<val>(?&str)'
+                . '|\{(?:[^{}\[\]"]++|(?&str)|(?&val))*+\}'
+                . '|\[(?:[^{}\[\]"]++|(?&str)|(?&val))*+\]'
+                . '|[^\s,}\]]++)'
+                . ')~s';
         }
-        $encoded = json_encode($this->maskPersonalData($decoded), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-        // 組み立て直せないときは、伏せていない元の本文には戻さない
-        return $encoded === false ? '[unloggable body]' : $encoded;
+        return $pattern;
     }
 
     protected function execute($ch)
