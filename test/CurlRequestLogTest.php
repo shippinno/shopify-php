@@ -297,6 +297,26 @@ class CurlRequestLogTest extends TestCase
     }
 
     /**
+     * クエリのパラメータに stdClass 以外のオブジェクトがあっても、公開プロパティの値を伏せる
+     */
+    public function testDebugLogMasksCustomObjectInParameters()
+    {
+        $logger = $this->createRecordingLogger();
+        $stub = $this->createCurlRequestStub($logger);
+        $filter = new class {
+            public $email = 'taro@example.com';
+            public $status = 'any';
+        };
+
+        $stub->request('GET', 'https://abc.myshopify.com/admin/orders.json', [], null, ['filter' => $filter]);
+
+        $this->assertSame(
+            'https://abc.myshopify.com/admin/orders.json?filter%5Bemail%5D=%5BFILTERED%5D&filter%5Bstatus%5D=any GET',
+            $logger->records[0][2]['url']
+        );
+    }
+
+    /**
      * stdClass 以外のオブジェクトを送るときも、実際に送る JSON と同じ形にしてから伏せる
      *
      * @dataProvider customObjectPayloadProvider
