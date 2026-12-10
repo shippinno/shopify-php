@@ -162,6 +162,11 @@ class CurlRequestLogTest extends TestCase
             ['customer_email', 'shop@example.com'],
             ['client_details', ['browser_ip' => '203.0.113.1', 'user_agent' => 'Mozilla/5.0']],
             ['destination_location', ['name' => 'Taro Yamada', 'address1' => '1-2-3 Chiyoda']],
+            // shop・location は住所をオブジェクトに入れず、直下に並べる
+            ['address1', '1-2-3 Chiyoda'],
+            ['address2', 'Room 101'],
+            ['city', 'Chiyoda-ku'],
+            ['zip', '100-0001'],
         ];
     }
 
@@ -276,6 +281,85 @@ class CurlRequestLogTest extends TestCase
     }
 
     /**
+     * エンドポイントに書いてあったクエリも伏せる。送り先の URL は変えない
+     */
+    public function testDebugLogMasksQueryWrittenInEndpoint()
+    {
+        $logger = $this->createRecordingLogger();
+        $sent = [];
+        $stub = $this->createCurlRequestStub($logger, null, $sent);
+        $endpoint = 'https://abc.myshopify.com/admin/customers/search.json?email=taro%40example.com&limit=1';
+
+        $stub->request('GET', $endpoint, [], null, ['fields' => 'id']);
+
+        $this->assertSame($endpoint . '?fields=id', $sent['endpoint']);
+        $this->assertSame(
+            'https://abc.myshopify.com/admin/customers/search.json?email=%5BFILTERED%5D&limit=1?fields=id GET',
+            $logger->records[0][2]['url']
+        );
+    }
+
+    /**
+     * stdClass 以外のオブジェクトを送るときも、実際に送る JSON と同じ形にしてから伏せる
+     *
+     * @dataProvider customObjectPayloadProvider
+     */
+    public function testDebugLogMasksCustomObjectPayload($payload, $expected)
+    {
+        $logger = $this->createRecordingLogger();
+        $sent = [];
+        $stub = $this->createCurlRequestStub($logger, null, $sent);
+
+        $stub->request('POST', 'https://abc.myshopify.com/admin/customers.json', [], $payload);
+
+        $this->assertStringContainsString('taro@example.com', $sent['postFields'], '送る本文は変えない');
+        $this->assertEquals($expected, $logger->records[0][2]['postFields']);
+    }
+
+    public function customObjectPayloadProvider()
+    {
+        $customer = new class {
+            public $email = 'taro@example.com';
+            public $note = 'vip';
+        };
+        $serializable = new class implements \JsonSerializable {
+            public function jsonSerialize(): mixed
+            {
+                return ['customer' => ['email' => 'taro@example.com', 'note' => 'vip']];
+            }
+        };
+        $expectedCustomer = (object) ['email' => '[FILTERED]', 'note' => 'vip'];
+        return [
+            '公開プロパティを持つオブジェクトを配列に入れる' => [
+                ['customer' => $customer],
+                ['customer' => $expectedCustomer],
+            ],
+            'JsonSerializable' => [
+                $serializable,
+                (object) ['customer' => $expectedCustomer],
+            ],
+        ];
+    }
+
+    /**
+     * JSON にできないオブジェクトは、ログに出さない
+     */
+    public function testDebugLogDoesNotOutputUnencodableObjectPayload()
+    {
+        $logger = $this->createRecordingLogger();
+        $stub = $this->createCurlRequestStub($logger);
+        $payload = new class {
+            public $email = 'taro@example.com';
+            public $self;
+        };
+        $payload->self = $payload;
+
+        $stub->request('POST', 'https://abc.myshopify.com/admin/customers.json', [], ['customer' => $payload]);
+
+        $this->assertSame(['customer' => '[unloggable body]'], $logger->records[0][2]['postFields']);
+    }
+
+    /**
      * 正規表現が処理の上限に達して伏せられなかったときは、伏せていない本文を出さない
      */
     public function testDebugLogDoesNotFallBackToRawBodyWhenMaskingFails()
@@ -376,13 +460,24 @@ class CurlRequestLogTest extends TestCase
         };
     }
 
-    private function createCurlRequestStub($logger, $rawResponse = null)
+    /**
+     * @param array|null $sent 渡すと、送った URL（endpoint）と本文（postFields）をここに記録する
+     */
+    private function createCurlRequestStub($logger, $rawResponse = null, ?array &$sent = null)
     {
         $stub = $this->getMockBuilder(CurlRequest::class)
             ->setConstructorArgs([$logger])
             ->onlyMethods(['setCurlOpt', 'execute', 'curlInit'])
             ->getMock();
-        $stub->method('curlInit')->willReturn(123);
+        $stub->method('curlInit')->willReturnCallback(function ($endpoint) use (&$sent) {
+            $sent['endpoint'] = $endpoint;
+            return 123;
+        });
+        $stub->method('setCurlOpt')->willReturnCallback(function ($ch, $type, $value) use (&$sent) {
+            if ($type === CURLOPT_POSTFIELDS) {
+                $sent['postFields'] = $value;
+            }
+        });
         $stub->method('execute')->willReturn(
             $rawResponse ?? "HTTP/1.1 200 OK\r\nServer: nginx\r\n\r\n{\"count\": 1}"
         );
