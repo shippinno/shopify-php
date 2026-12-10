@@ -34,7 +34,11 @@ class CurlRequestTest extends TestCase
         $headers = ['Content-Type: application/json', 'X-Shopify-Access-Token: a1b5f44g5y4544252c456'];
         $client->call("PUT", "orders/123", ['order' => ['note' => 'special order!']], ['created_at_max' => '2018-04-25T16:15:47-04:00']);
         $this->assertEquals([
-            ['curlInit', "https://040350450399894.myshopify.com/admin/orders/123.json?created_at_max=2018-04-25T16%3A15%3A47-04%3A00"],
+            [
+                'curlInit',
+                "https://040350450399894.myshopify.com/admin/orders/123.json"
+                . "?created_at_max=2018-04-25T16%3A15%3A47-04%3A00",
+            ],
             ['setCurlOpt', 123, 10015, '{"order":{"note":"special order!"}}'],
             ['setCurlOpt', 123, 10036, 'PUT'],
             ['setCurlOpt', 123, 10023, $headers],

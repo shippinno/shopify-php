@@ -11,7 +11,8 @@ use PHPUnit\Framework\TestCase;
 
 class ShopifyClientTest extends TestCase
 {
-    private const INVALID_SHOP_NAME = 'Shop name should be 3-100 letters, numbers, or hyphens e.g. your-store.myshopify.com';
+    private const INVALID_SHOP_NAME =
+        'Shop name should be 3-100 letters, numbers, or hyphens e.g. your-store.myshopify.com';
 
     public function testSetShopnameTooManyPeriods()
     {
