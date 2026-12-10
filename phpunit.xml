@@ -7,9 +7,6 @@
         <include>
             <directory suffix=".php">./src</directory>
         </include>
-        <report>
-            <clover outputFile="clover.xml"/>
-        </report>
     </coverage>
     <php>
         <!-- 実行環境の php.ini によらず、非推奨を含むすべてのエラーを拾う（convertDeprecationsToExceptions を効かせるため） -->
