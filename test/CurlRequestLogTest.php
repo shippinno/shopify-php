@@ -136,6 +136,91 @@ class CurlRequestLogTest extends TestCase
     }
 
     /**
+     * @dataProvider additionalPersonalDataKeyProvider
+     */
+    public function testDebugLogHidesAdditionalPersonalDataKeys($key, $value)
+    {
+        $logger = $this->createRecordingLogger();
+        $body = json_encode(['order' => ['id' => 1001, $key => $value]]);
+        $stub = $this->createCurlRequestStub($logger, "HTTP/1.1 200 OK\r\nServer: nginx\r\n\r\n" . $body);
+
+        $stub->request('GET', 'https://abc.myshopify.com/admin/orders/1001.json');
+
+        $this->assertSame(
+            '200 : ' . json_encode(['order' => ['id' => 1001, $key => '[FILTERED]']]),
+            $logger->records[0][2]['response']
+        );
+    }
+
+    public function additionalPersonalDataKeyProvider()
+    {
+        return [
+            ['abandoned_checkout_url', 'https://abc.myshopify.com/1/checkouts/abc/recover?key=xyz'],
+            ['order_status_url', 'https://abc.myshopify.com/1/orders/abc/authenticate?key=xyz'],
+            ['sms_marketing_phone', '+819000000000'],
+            ['shop_owner', 'Taro Yamada'],
+            ['customer_email', 'shop@example.com'],
+            ['client_details', ['browser_ip' => '203.0.113.1', 'user_agent' => 'Mozilla/5.0']],
+            ['destination_location', ['name' => 'Taro Yamada', 'address1' => '1-2-3 Chiyoda']],
+        ];
+    }
+
+    /**
+     * キーの大文字小文字を問わない。日本語とスラッシュはエスケープせずに出す
+     */
+    public function testDebugLogMasksKeysCaseInsensitivelyAndKeepsReadableJson()
+    {
+        $logger = $this->createRecordingLogger();
+        $body = json_encode(['products' => [['title' => 'Tシャツ/白', 'Email' => 'taro@example.com']]]);
+        $stub = $this->createCurlRequestStub($logger, "HTTP/1.1 200 OK\r\nServer: nginx\r\n\r\n" . $body);
+
+        $stub->request('GET', 'https://abc.myshopify.com/admin/products.json');
+
+        $this->assertSame(
+            '200 : {"products":[{"title":"Tシャツ/白","Email":"[FILTERED]"}]}',
+            $logger->records[0][2]['response']
+        );
+    }
+
+    /**
+     * 送る本文が stdClass でも、レスポンスのトップレベルが配列でも伏せる
+     */
+    public function testDebugLogMasksStdClassPayloadAndTopLevelArrayResponse()
+    {
+        $logger = $this->createRecordingLogger();
+        $body = json_encode([['id' => 1, 'email' => 'taro@example.com']]);
+        $stub = $this->createCurlRequestStub($logger, "HTTP/1.1 200 OK\r\nServer: nginx\r\n\r\n" . $body);
+        $payload = new \stdClass();
+        $payload->customer = (object) ['email' => 'taro@example.com', 'note' => 'vip'];
+
+        $stub->request('POST', 'https://abc.myshopify.com/admin/customers.json', [], $payload);
+
+        $context = $logger->records[0][2];
+        $this->assertEquals(
+            (object) ['customer' => (object) ['email' => '[FILTERED]', 'note' => 'vip']],
+            $context['postFields']
+        );
+        $this->assertSame('taro@example.com', $payload->customer->email, '呼び出し側の値は書き換えない');
+        $this->assertSame('200 : [{"id":1,"email":"[FILTERED]"}]', $context['response']);
+    }
+
+    /**
+     * 伏せたあとの本文を JSON に戻せないときは、伏せていない本文に戻さず、組み立てられなかったと出す
+     */
+    public function testDebugLogDoesNotFallBackToRawBodyWhenReEncodingFails()
+    {
+        $logger = $this->createRecordingLogger();
+        $stub = $this->createCurlRequestStub(
+            $logger,
+            "HTTP/1.1 200 OK\r\nServer: nginx\r\n\r\n" . '{"email":"taro@example.com","x":1e999}'
+        );
+
+        $stub->request('GET', 'https://abc.myshopify.com/admin/orders.json');
+
+        $this->assertSame('200 : [unloggable body]', $logger->records[0][2]['response']);
+    }
+
+    /**
      * JSON でないレスポンス本文はそのまま出す
      */
     public function testDebugLogKeepsNonJsonResponse()
