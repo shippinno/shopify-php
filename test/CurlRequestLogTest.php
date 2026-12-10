@@ -166,20 +166,46 @@ class CurlRequestLogTest extends TestCase
     }
 
     /**
-     * キーの大文字小文字を問わない。日本語とスラッシュはエスケープせずに出す
+     * キーの大文字小文字を問わない。伏せた値のほかは、本文の書式（空白・エスケープ・数値の表記）をそのまま残す
      */
-    public function testDebugLogMasksKeysCaseInsensitivelyAndKeepsReadableJson()
+    public function testDebugLogMasksKeysCaseInsensitivelyAndKeepsBodyFormat()
     {
         $logger = $this->createRecordingLogger();
-        $body = json_encode(['products' => [['title' => 'Tシャツ/白', 'Email' => 'taro@example.com']]]);
+        $body = '{"products": [{"title": "T\\u30b7\\u30e3\\u30c4\\/\\u767d", "price": 1.0, "Email" : "taro@example.com"}]}';
         $stub = $this->createCurlRequestStub($logger, "HTTP/1.1 200 OK\r\nServer: nginx\r\n\r\n" . $body);
 
         $stub->request('GET', 'https://abc.myshopify.com/admin/products.json');
 
         $this->assertSame(
-            '200 : {"products":[{"title":"Tシャツ/白","Email":"[FILTERED]"}]}',
+            '200 : {"products": [{"title": "T\\u30b7\\u30e3\\u30c4\\/\\u767d", "price": 1.0, "Email" : "[FILTERED]"}]}',
             $logger->records[0][2]['response']
         );
+    }
+
+    /**
+     * 文字列の値に括弧・引用符・キーに似た並びがあっても、正しく伏せる
+     */
+    public function testDebugLogMasksValuesContainingJsonLikeCharacters()
+    {
+        $logger = $this->createRecordingLogger();
+        $body = json_encode(['order' => [
+            'shipping_address' => ['address1' => 'Room {1} "A"', 'name' => 'Taro [Yamada]'],
+            'addresses' => [['address1' => '1-2-3 }', 'zip' => '100-0001'], ['address1' => '{', 'zip' => ']']],
+            'email' => 'a\\"b@example.com',
+            'note' => '"email":"not-a-key"',
+            'id' => 1,
+        ]]);
+        $stub = $this->createCurlRequestStub($logger, "HTTP/1.1 200 OK\r\nServer: nginx\r\n\r\n" . $body);
+
+        $stub->request('GET', 'https://abc.myshopify.com/admin/orders.json');
+
+        $this->assertSame('200 : ' . json_encode(['order' => [
+            'shipping_address' => '[FILTERED]',
+            'addresses' => '[FILTERED]',
+            'email' => '[FILTERED]',
+            'note' => '"email":"not-a-key"',
+            'id' => 1,
+        ]]), $logger->records[0][2]['response']);
     }
 
     /**
@@ -205,17 +231,24 @@ class CurlRequestLogTest extends TestCase
     }
 
     /**
-     * 伏せたあとの本文を JSON に戻せないときは、伏せていない本文に戻さず、組み立てられなかったと出す
+     * 正規表現が処理の上限に達して伏せられなかったときは、伏せていない本文を出さない
      */
-    public function testDebugLogDoesNotFallBackToRawBodyWhenReEncodingFails()
+    public function testDebugLogDoesNotFallBackToRawBodyWhenMaskingFails()
     {
-        $logger = $this->createRecordingLogger();
-        $stub = $this->createCurlRequestStub(
-            $logger,
-            "HTTP/1.1 200 OK\r\nServer: nginx\r\n\r\n" . '{"email":"taro@example.com","x":1e999}'
-        );
+        $jit = ini_set('pcre.jit', '0');
+        $backtrackLimit = ini_set('pcre.backtrack_limit', '1');
+        try {
+            $logger = $this->createRecordingLogger();
+            $stub = $this->createCurlRequestStub(
+                $logger,
+                "HTTP/1.1 200 OK\r\nServer: nginx\r\n\r\n" . '{"email":"taro@example.com","id":1}'
+            );
 
-        $stub->request('GET', 'https://abc.myshopify.com/admin/orders.json');
+            $stub->request('GET', 'https://abc.myshopify.com/admin/orders.json');
+        } finally {
+            ini_set('pcre.jit', $jit);
+            ini_set('pcre.backtrack_limit', $backtrackLimit);
+        }
 
         $this->assertSame('200 : [unloggable body]', $logger->records[0][2]['response']);
     }
