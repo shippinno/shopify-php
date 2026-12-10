@@ -160,7 +160,7 @@ class ShopifyClient
         );
     }
 
-    public function setHttpClient(HttpRequestInterface $client = null)
+    public function setHttpClient(?HttpRequestInterface $client = null)
     {
         $this->httpClient = ($client ? $client : new CurlRequest($this->logger));
     }
