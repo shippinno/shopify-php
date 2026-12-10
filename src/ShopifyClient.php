@@ -81,7 +81,7 @@ class ShopifyClient
      */
     public $inventory_levels;
 
-    protected function resources ()
+    protected function resources()
     {
         return [
             "order",

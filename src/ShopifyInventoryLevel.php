@@ -21,5 +21,4 @@ class ShopifyInventoryLevel extends ShopifyObject
         $resource = static::PLURAL . DIRECTORY_SEPARATOR . 'set';
         return $this->client->call("POST", $resource, $data, []);
     }
-
 }
