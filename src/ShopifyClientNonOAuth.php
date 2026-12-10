@@ -21,6 +21,15 @@ class ShopifyClientNonOAuth extends ShopifyClient
         $this->secretKey = $secretKey;
     }
 
+    public function __debugInfo(): array
+    {
+        // 親の get_object_vars() からは、このクラスの private のプロパティが見えないので足す
+        return array_merge(parent::__debugInfo(), [
+            'apiKey' => $this->apiKey === null ? null : '[FILTERED]',
+            'secretKey' => $this->secretKey === null ? null : '[FILTERED]',
+        ]);
+    }
+
     protected function authHeaders()
     {
         $authorization = base64_encode($this->apiKey.':'.$this->secretKey);

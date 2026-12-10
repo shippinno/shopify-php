@@ -160,6 +160,16 @@ class ShopifyClient
         );
     }
 
+    /**
+     * var_dump・print_r で表示するとき、秘密の値を伏せる
+     */
+    public function __debugInfo(): array
+    {
+        $info = get_object_vars($this);
+        $info['accessToken'] = $this->accessToken === null ? null : '[FILTERED]';
+        return $info;
+    }
+
     public function setHttpClient(?HttpRequestInterface $client = null)
     {
         $this->httpClient = ($client ? $client : new CurlRequest($this->logger));
