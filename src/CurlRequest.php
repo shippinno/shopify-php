@@ -18,6 +18,25 @@ class CurlRequest implements HttpRequestInterface
      */
     private const CREDENTIAL_HEADERS = ['x-shopify-access-token', 'authorization'];
 
+    /**
+     * debug ログで値を伏せる、個人情報を持つキー（送る本文・レスポンス本文・URL のクエリ）。
+     * 住所はオブジェクトごと伏せる（住所の name は氏名だが、商品などの name は伏せないため）。
+     * キーの一覧に無い項目（note など）は伏せない。
+     */
+    private const PERSONAL_DATA_KEYS = [
+        'email',
+        'contact_email',
+        'phone',
+        'first_name',
+        'last_name',
+        'browser_ip',
+        'billing_address',
+        'shipping_address',
+        'default_address',
+        'addresses',
+        'destination',
+    ];
+
     public function __construct($logger = null)
     {
         $this->setLogger(is_null($logger) ? new NullLogger : $logger);
@@ -25,7 +44,9 @@ class CurlRequest implements HttpRequestInterface
 
     public function request($method, $endpoint, array $headers = [], $payload = null, array $parameters = [])
     {
+        $loggedEndpoint = $endpoint;
         if ($parameters) {
+            $loggedEndpoint .= "?" . http_build_query($this->maskPersonalData($parameters));
             $endpoint .= "?" . http_build_query($parameters);
         }
         $ch = $this->curlInit($endpoint);
@@ -41,10 +62,10 @@ class CurlRequest implements HttpRequestInterface
         $response = $this->execute($ch);
         $curlResponse =  new CurlResponse($response);
         $this->logger->debug('Shopify request&response.', [
-            'url' => $endpoint. ' ' . $method,
-            'postFields' => $payload,
+            'url' => $loggedEndpoint . ' ' . $method,
+            'postFields' => $this->maskPersonalData($payload),
             'headers' => $this->maskCredentialHeaders($headers),
-            'response' => $curlResponse->httpStatus().' : '.$curlResponse->body()
+            'response' => $curlResponse->httpStatus() . ' : ' . $this->maskPersonalDataInJson($curlResponse->body())
         ]);
         return $curlResponse;
     }
@@ -58,6 +79,45 @@ class CurlRequest implements HttpRequestInterface
             }
             return $header;
         }, $headers);
+    }
+
+    /**
+     * 配列・オブジェクトをたどり、個人情報のキーの値を [FILTERED] にする。null はそのまま残す
+     */
+    private function maskPersonalData($data)
+    {
+        if (!is_array($data) && !($data instanceof \stdClass)) {
+            return $data;
+        }
+        $masked = is_array($data) ? [] : new \stdClass();
+        foreach ($data as $key => $value) {
+            if (is_string($key) && $value !== null && in_array(strtolower($key), self::PERSONAL_DATA_KEYS, true)) {
+                $value = '[FILTERED]';
+            } else {
+                $value = $this->maskPersonalData($value);
+            }
+            if (is_array($masked)) {
+                $masked[$key] = $value;
+            } else {
+                $masked->{$key} = $value;
+            }
+        }
+        return $masked;
+    }
+
+    /**
+     * JSON の本文だけ伏せて組み立て直す。JSON でなければそのまま返す
+     */
+    private function maskPersonalDataInJson($body)
+    {
+        if (!is_string($body) || $body === '') {
+            return $body;
+        }
+        $decoded = json_decode($body);
+        if (!is_array($decoded) && !($decoded instanceof \stdClass)) {
+            return $body;
+        }
+        return json_encode($this->maskPersonalData($decoded), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     }
 
     protected function execute($ch)
