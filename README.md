@@ -58,7 +58,7 @@ $response = $client->orders->destroy($orderId);
 
 ## 開発環境
 
-`docker/php83` は shippinno/shippinno-php7.4 の `docker/php83`（`feature/php83-laravel11` のコミット `ad52754`）をそのまま写したもので、本体と同じ PHP・拡張・php.ini でテストできる。ここだけで書き換えず、本体側の変更に合わせて写し直す。
+`docker/php83` は shippinno/shippinno-php7.4 の `docker/php83`（`feature/php83` のコミット `ad52754`）をそのまま写したもので、本体と同じ PHP・拡張・php.ini でテストできる。ここだけで書き換えず、本体側の変更に合わせて写し直す。
 
 手順は bash で実行する。
 
