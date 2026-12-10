@@ -111,7 +111,7 @@ class CurlRequestLogTest extends TestCase
             $context['url']
         );
         $this->assertSame(
-            ['order' => ['email' => '[FILTERED]', 'shipping_address' => '[FILTERED]', 'note' => 'gift']],
+            json_encode(['order' => ['email' => '[FILTERED]', 'shipping_address' => '[FILTERED]', 'note' => 'gift']]),
             $context['postFields']
         );
         $this->assertSame('201 : ' . json_encode(['order' => [
@@ -272,10 +272,7 @@ class CurlRequestLogTest extends TestCase
         $stub->request('POST', 'https://abc.myshopify.com/admin/customers.json', [], $payload);
 
         $context = $logger->records[0][2];
-        $this->assertEquals(
-            (object) ['customer' => (object) ['email' => '[FILTERED]', 'note' => 'vip']],
-            $context['postFields']
-        );
+        $this->assertSame('{"customer":{"email":"[FILTERED]","note":"vip"}}', $context['postFields']);
         $this->assertSame('taro@example.com', $payload->customer->email, '呼び出し側の値は書き換えない');
         $this->assertSame('200 : [{"id":1,"email":"[FILTERED]"}]', $context['response']);
     }
@@ -313,7 +310,7 @@ class CurlRequestLogTest extends TestCase
         $stub->request('POST', 'https://abc.myshopify.com/admin/customers.json', [], $payload);
 
         $this->assertStringContainsString('taro@example.com', $sent['postFields'], '送る本文は変えない');
-        $this->assertEquals($expected, $logger->records[0][2]['postFields']);
+        $this->assertSame($expected, $logger->records[0][2]['postFields']);
     }
 
     public function customObjectPayloadProvider()
@@ -328,35 +325,88 @@ class CurlRequestLogTest extends TestCase
                 return ['customer' => ['email' => 'taro@example.com', 'note' => 'vip']];
             }
         };
-        $expectedCustomer = (object) ['email' => '[FILTERED]', 'note' => 'vip'];
         return [
             '公開プロパティを持つオブジェクトを配列に入れる' => [
                 ['customer' => $customer],
-                ['customer' => $expectedCustomer],
+                '{"customer":{"email":"[FILTERED]","note":"vip"}}',
             ],
             'JsonSerializable' => [
                 $serializable,
-                (object) ['customer' => $expectedCustomer],
+                '{"customer":{"email":"[FILTERED]","note":"vip"}}',
             ],
         ];
     }
 
     /**
-     * JSON にできないオブジェクトは、ログに出さない
+     * JSON にできない（自分自身を参照する）本文は、ログに出さない
+     *
+     * @dataProvider circularPayloadProvider
      */
-    public function testDebugLogDoesNotOutputUnencodableObjectPayload()
+    public function testDebugLogDoesNotOutputUnencodablePayload($payload)
     {
         $logger = $this->createRecordingLogger();
         $stub = $this->createCurlRequestStub($logger);
-        $payload = new class {
+
+        $stub->request('POST', 'https://abc.myshopify.com/admin/customers.json', [], $payload);
+
+        $this->assertSame('[unloggable body]', $logger->records[0][2]['postFields']);
+    }
+
+    public function circularPayloadProvider()
+    {
+        $custom = new class {
             public $email = 'taro@example.com';
             public $self;
         };
-        $payload->self = $payload;
+        $custom->self = $custom;
+        $object = (object) ['email' => 'taro@example.com'];
+        $object->self = $object;
+        $array = ['email' => 'taro@example.com'];
+        $array['self'] = &$array;
+        return [
+            '独自クラス' => [['customer' => $custom]],
+            'stdClass' => [$object],
+            '配列' => [$array],
+        ];
+    }
 
-        $stub->request('POST', 'https://abc.myshopify.com/admin/customers.json', [], ['customer' => $payload]);
+    /**
+     * 送る本文の JSON 化は 1 回だけ。ログのためにもう一度 jsonSerialize() を呼ばない
+     */
+    public function testPayloadIsSerializedOnlyOnce()
+    {
+        $logger = $this->createRecordingLogger();
+        $stub = $this->createCurlRequestStub($logger);
+        $payload = new class implements \JsonSerializable {
+            public $calls = 0;
 
-        $this->assertSame(['customer' => '[unloggable body]'], $logger->records[0][2]['postFields']);
+            public function jsonSerialize(): mixed
+            {
+                $this->calls++;
+                return ['customer' => ['email' => 'taro@example.com']];
+            }
+        };
+
+        $stub->request('POST', 'https://abc.myshopify.com/admin/customers.json', [], $payload);
+
+        $this->assertSame(1, $payload->calls);
+        $this->assertSame('{"customer":{"email":"[FILTERED]"}}', $logger->records[0][2]['postFields']);
+    }
+
+    /**
+     * 前のリクエストの本文が、次のリクエストのログに残らない
+     */
+    public function testPreviousPayloadDoesNotLeakIntoNextLog()
+    {
+        $logger = $this->createRecordingLogger();
+        $stub = $this->createCurlRequestStub($logger);
+
+        $stub->request('POST', 'https://abc.myshopify.com/admin/customers.json', [], ['customer' => ['note' => 'vip']]);
+        $stub->request('GET', 'https://abc.myshopify.com/admin/customers.json');
+
+        $this->assertCount(2, $logger->records);
+        $this->assertSame('{"customer":{"note":"vip"}}', $logger->records[0][2]['postFields']);
+        $this->assertNull($logger->records[1][2]['postFields']);
     }
 
     /**
