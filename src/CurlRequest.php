@@ -82,9 +82,9 @@ class CurlRequest implements HttpRequestInterface
         return $curlResponse;
     }
 
-    private function maskCredentialHeaders(array $headers)
+    private function maskCredentialHeaders(#[\SensitiveParameter] array $headers)
     {
-        return array_map(function ($header) {
+        return array_map(function (#[\SensitiveParameter] $header) {
             $name = strstr($header, ':', true);
             if ($name !== false && in_array(strtolower(trim($name)), self::CREDENTIAL_HEADERS, true)) {
                 return $name . ': [FILTERED]';
